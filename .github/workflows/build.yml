@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -26,3 +29,15 @@ jobs:
           name: LaorsktOverlay-win-x64
           path: publish/LaorsktOverlay.exe
           if-no-files-found: error
+
+      - name: Publish Latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 간식창고 마력주입 오버레이 (최신)
+          body: |
+            로스트아크 마력주입 리롤 판단 초경량 Windows 오버레이 단일 실행파일입니다.
+            - 사용법: 로스트아크 전체 창모드 → `F9`로 6칸 영역 지정 → `F8`로 판독 → `ESC` 숨김
+            - 게임 메모리/엔진 무접촉, 평소 CPU 0%
+          files: publish/LaorsktOverlay.exe
+          make_latest: "true"
