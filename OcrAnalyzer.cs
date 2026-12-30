@@ -8,6 +8,13 @@ using Windows.Storage.Streams;
 
 namespace LaorsktOverlay;
 
+public sealed record MagicUiAnalysis(
+    bool IsValidMagicUi,
+    int MatchedOptions,
+    int MatchedGrades,
+    IReadOnlyList<SlotInput> Slots
+);
+
 /// <summary>
 /// Windows 내장 한국어 OCR(Windows.Media.Ocr) + 인게임 등급 색상(RGB) 판독기.
 /// </summary>
@@ -23,9 +30,12 @@ public static class OcrAnalyzer
         return _engine;
     }
 
-    public static async Task<IReadOnlyList<SlotInput>> AnalyzeSixCellsAsync(Bitmap regionBitmap)
+    public static async Task<MagicUiAnalysis> AnalyzeSixCellsWithGuardAsync(Bitmap regionBitmap)
     {
         var results = new List<SlotInput>(3);
+        int matchedOpts = 0;
+        int matchedGrds = 0;
+
         for (int row = 0; row < 3; row++)
         {
             using var optBmp = ScreenCaptureService.CropCell(regionBitmap, row, 0);
@@ -34,12 +44,17 @@ public static class OcrAnalyzer
             string optText = await RecognizeTextAsync(optBmp);
             string grdText = await RecognizeTextAsync(grdBmp);
 
-            string optKey = MatchOptionKey(optText, optBmp);
-            string grdKey = MatchGradeKey(grdText, grdBmp);
+            var (optKey, optHit) = MatchOptionKey(optText, optBmp);
+            var (grdKey, grdHit) = MatchGradeKey(grdText, grdBmp);
+            if (optHit) matchedOpts++;
+            if (grdHit) matchedGrds++;
 
             results.Add(new SlotInput(optKey, grdKey, optText, grdText));
         }
-        return results;
+
+        // 마력주입 UI 검증 가드: 옵션 2줄 이상 + 등급 2줄 이상 실제 인식될 때만 유효로 판정
+        bool isValid = matchedOpts >= 2 && matchedGrds >= 2;
+        return new MagicUiAnalysis(isValid, matchedOpts, matchedGrds, results);
     }
 
     private static async Task<string> RecognizeTextAsync(Bitmap bmp)
@@ -69,30 +84,32 @@ public static class OcrAnalyzer
         return Regex.Replace(result.Text ?? string.Empty, @"\s+", " ").Trim();
     }
 
-    private static string MatchOptionKey(string text, Bitmap cellBmp)
+    private static (string Key, bool Matched) MatchOptionKey(string text, Bitmap cellBmp)
     {
         string s = Regex.Replace(text, @"\s+", "");
-        if (s.Contains("위력") || HasTopGradeTealBackground(cellBmp)) return "skill_power";
-        if (s.Contains("피해")) return "skill_dmg";
-        if (s.Contains("공격")) return "base_atk";
-        if (s.Contains("힘") || s.Contains("민첩") || s.Contains("지능")) return "main_stat";
-        if (s.Contains("물리")) return "pdef";
-        if (s.Contains("마법")) return "mdef";
-        if (s.Contains("마나")) return "max_mp";
-        return "max_mp";
+        if (s.Contains("위력")) return ("skill_power", true);
+        if (s.Contains("피해")) return ("skill_dmg", true);
+        if (s.Contains("공격")) return ("base_atk", true);
+        if (s.Contains("힘") || s.Contains("민첩") || s.Contains("지능")) return ("main_stat", true);
+        if (s.Contains("물리")) return ("pdef", true);
+        if (s.Contains("마법")) return ("mdef", true);
+        if (s.Contains("마나")) return ("max_mp", true);
+        if (HasTopGradeTealBackground(cellBmp)) return ("skill_power", true);
+        return ("max_mp", false);
     }
 
-    private static string MatchGradeKey(string text, Bitmap cellBmp)
+    private static (string Key, bool Matched) MatchGradeKey(string text, Bitmap cellBmp)
     {
         string s = Regex.Replace(text, @"\s+", "");
-        if (s.Contains("최상") || HasTopGradeTealBackground(cellBmp)) return "t1";
-        if (s.Contains("최하")) return "t5";
-        if (s.Contains("상")) return "t2";
-        if (s.Contains("중")) return "t3";
-        if (s.Contains("하")) return "t4";
+        if (s.Contains("최상")) return ("t1", true);
+        if (s.Contains("최하")) return ("t5", true);
+        if (s.Contains("상급") || s.Contains("상")) return ("t2", true);
+        if (s.Contains("중급") || s.Contains("중")) return ("t3", true);
+        if (s.Contains("하급") || s.Contains("하")) return ("t4", true);
+        if (HasTopGradeTealBackground(cellBmp)) return ("t1", true);
 
-        // OCR이 흐릿할 때 텍스트 주색상 RGB로 보조 판별
-        return DetectGradeByTextColor(cellBmp);
+        // OCR이 흐릿할 때 텍스트 주색상 RGB로 보조 판별 (가드 카운트는 false로 유지)
+        return (DetectGradeByTextColor(cellBmp), false);
     }
 
     private static bool HasTopGradeTealBackground(Bitmap bmp)

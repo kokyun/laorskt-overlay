@@ -146,7 +146,15 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "캡처 및 판독 중...";
             using var bmp = ScreenCaptureService.CaptureRegion(_cfg.RegionX, _cfg.RegionY, _cfg.RegionWidth, _cfg.RegionHeight);
-            var slots = await OcrAnalyzer.AnalyzeSixCellsAsync(bmp);
+            var analysis = await OcrAnalyzer.AnalyzeSixCellsWithGuardAsync(bmp);
+            if (!analysis.IsValidMagicUi)
+            {
+                _overlay.Hide();
+                StatusText.Text = $"마력주입 화면이 아닙니다 · 표시 차단됨 (옵션 {analysis.MatchedOptions}/3, 등급 {analysis.MatchedGrades}/3)";
+                return;
+            }
+
+            var slots = analysis.Slots;
             double corePrice = _cfg.Mode == "relic" ? _cfg.RelicCorePrice : _cfg.AccessoryCorePrice;
             var eval = MagicEvaluator.Evaluate(slots, corePrice);
 
