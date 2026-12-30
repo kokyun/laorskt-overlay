@@ -23,11 +23,20 @@ jobs:
       - name: Publish Single-File EXE
         run: dotnet publish LaorsktOverlay.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Generate SHA-256 Hash
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Path "publish/LaorsktOverlay.exe" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "publish/LaorsktOverlay.exe.sha256" -Value "$hash  LaorsktOverlay.exe" -NoNewline
+          Write-Host "SHA-256: $hash"
+
       - name: Upload EXE Artifact
         uses: actions/upload-artifact@v4
         with:
           name: LaorsktOverlay-win-x64
-          path: publish/LaorsktOverlay.exe
+          path: |
+            publish/LaorsktOverlay.exe
+            publish/LaorsktOverlay.exe.sha256
           if-no-files-found: error
 
       - name: Publish Latest GitHub Release
@@ -39,5 +48,9 @@ jobs:
             로스트아크 마력주입 리롤 판단 초경량 Windows 오버레이 단일 실행파일입니다.
             - 사용법: 로스트아크 전체 창모드 → `F9`로 6칸 영역 지정 → `F8`로 판독 → `ESC` 숨김
             - 게임 메모리/엔진 무접촉, 평소 CPU 0%
-          files: publish/LaorsktOverlay.exe
+            - 처음 실행 시 유료 코드 서명이 없어 SmartScreen 파란 창이 뜰 수 있으며, `추가 정보 → 실행`으로 실행 가능합니다.
+            - `LaorsktOverlay.exe.sha256` 파일로 무결성을 확인할 수 있습니다.
+          files: |
+            publish/LaorsktOverlay.exe
+            publish/LaorsktOverlay.exe.sha256
           make_latest: "true"
